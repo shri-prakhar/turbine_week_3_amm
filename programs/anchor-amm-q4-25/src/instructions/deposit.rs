@@ -72,21 +72,24 @@ impl<'info> Deposit<'info> {
         require!(self.config.locked == false, AmmError::PoolLocked);
         require!(amount != 0, AmmError::InvalidAmount);
 
+        let dec_precision = 10u32
+            .checked_pow(self.mint_x.decimals as u32)
+            .ok_or(AmmError::InvalidPrecision)?;
         let (x, y) = match self.mint_lp.supply == 0
             && self.vault_x.amount == 0
             && self.vault_y.amount == 0
         {
             true => (max_x, max_y),
             false => {
-                let amounts = ConstantProduct::xy_deposit_amounts_from_l(
+                let deposit_amounts = ConstantProduct::xy_deposit_amounts_from_l(
                     self.vault_x.amount,
                     self.vault_y.amount,
                     self.mint_lp.supply,
                     amount,
-                    6,
+                    dec_precision,
                 )
-                .unwrap();
-                (amounts.x, amounts.y)
+                .map_err(|_| AmmError::CurveError)?;
+                (deposit_amounts.x, deposit_amounts.y)
             }
         };
 
@@ -112,35 +115,35 @@ impl<'info> Deposit<'info> {
             ),
         };
 
-        let cpi_program = self.token_program.to_account_info();
+        let token_cpi = self.token_program.to_account_info();
 
-        let cpi_accounts = Transfer {
+        let transfer_accts = Transfer {
             from,
             to,
             authority: self.user.to_account_info(),
         };
 
-        let ctx = CpiContext::new(cpi_program, cpi_accounts);
+        let ctx = CpiContext::new(token_cpi, transfer_accts);
 
         transfer(ctx, amount)
     }
 
     pub fn mint_lp_tokens(&self, amount: u64) -> Result<()> {
-        let cpi_program = self.token_program.to_account_info();
+        let token_cpi = self.token_program.to_account_info();
 
-        let cpi_accounts = MintTo {
+        let mint_accts = MintTo {
             mint: self.mint_lp.to_account_info(),
             to: self.user_lp.to_account_info(),
             authority: self.config.to_account_info(),
         };
 
-        let signer_seeds: &[&[&[u8]]] = &[&[
+        let config_seeds: &[&[&[u8]]] = &[&[
             b"config",
             &self.config.seed.to_le_bytes(),
             &[self.config.config_bump],
         ]];
 
-        let ctx = CpiContext::new_with_signer(cpi_program, cpi_accounts, signer_seeds);
+        let ctx = CpiContext::new_with_signer(token_cpi, mint_accts, config_seeds);
 
         mint_to(ctx, amount)
     }

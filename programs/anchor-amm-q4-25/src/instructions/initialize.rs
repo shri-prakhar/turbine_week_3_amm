@@ -55,7 +55,7 @@ impl<'info> Initialize<'info> {
         seed: u64,
         fee: u16,
         authority: Option<Pubkey>,
-        bumps: InitializeBumps,
+        init_bumps: InitializeBumps,
     ) -> Result<()> {
         self.config.set_inner(Config {
             seed,
@@ -64,8 +64,8 @@ impl<'info> Initialize<'info> {
             mint_y: self.mint_y.key(),
             fee,
             locked: false,
-            config_bump: bumps.config,
-            lp_bump: bumps.mint_lp,
+            config_bump: init_bumps.config,
+            lp_bump: init_bumps.mint_lp,
         });
 
         Ok(())
